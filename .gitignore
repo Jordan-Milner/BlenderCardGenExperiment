@@ -1,0 +1,54 @@
+# Generated synthetic data (large output directories)
+synthetic_*/
+detection_results/
+production_finger_batch/
+
+# Test output directories
+*_test/
+*_test*/
+test_*/
+output/
+output_review/
+cam_test/
+corner_tests/
+speed_compare/
+validation_run/
+
+# Generated images and logs
+*.png
+*.log
+*.json
+!README.md
+!CLAUDE.md
+
+# Explicitly include ground truth schema example (not generated data)
+# Ground truth JSON is generated per-render, not source code
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.eggs/
+
+# Blender
+*.blend1
+*.blend2
+
+# IDE
+.vscode/
+.idea/
+
+# Playwright/browser automation
+.playwright-mcp/
+
+# npm artifacts
+node_modules/
+package-lock.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Broken asset (HTML error page, not actual image)
+assets/card_back.jpg
