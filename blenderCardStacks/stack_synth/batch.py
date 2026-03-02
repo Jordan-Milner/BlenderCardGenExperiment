@@ -25,7 +25,7 @@ if str(_BLENDER_SYNTH_PARENT) not in sys.path:
 
 from blender_synth.batch import CardPool
 from blender_synth.config import LIGHTING_PRESETS, BACKGROUND_TEXTURES
-from blender_synth.postprocessing import post_process_render
+from blender_synth.postprocessing import process_rendered_image
 
 from .config import StackGeneratorConfig
 from .scene import build_stack_scene, CARD_WIDTH, CARD_HEIGHT
@@ -151,7 +151,7 @@ def render_stack_scene(
     gt["image"] = f"{image_stem}.jpg"
     gt["resolution"] = list(resolution)
 
-    post_process_render(str(render_path), config.post)
+    process_rendered_image(render_path, config.post, gt)
 
     json_path = output_dir / f"{image_stem}.json"
     with open(json_path, "w") as f:
