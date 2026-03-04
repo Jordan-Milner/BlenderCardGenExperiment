@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Stack Labeling</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #0d0d0d; color: #ddd; font-family: monospace;
+       display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+header { height: 48px; background: #1a1a1a; border-bottom: 1px solid #333;
+         display: flex; align-items: center; padding: 0 16px; gap: 16px; flex-shrink: 0; }
+header h1 { font-size: 14px; color: #fa0; }
+header a { font-size: 11px; color: #4af; text-decoration: none; }
+header a:hover { text-decoration: underline; }
+#status { font-size: 11px; color: #888; margin-left: auto; }
+.main { display: flex; flex: 1; overflow: hidden; }
+
+#viewer { flex: 1; background: #000; position: relative; overflow: hidden;
+          display: flex; align-items: center; justify-content: center; }
+#drop-zone { position: absolute; inset: 0; display: flex; align-items: center;
+             justify-content: center; flex-direction: column; gap: 12px;
+             border: 2px dashed #333; color: #555; font-size: 14px; cursor: pointer; }
+#drop-zone.drag-over { border-color: #fa0; color: #fa0; }
+#drop-zone input { display: none; }
+#img-wrap { position: relative; display: none; }
+#photo { display: block; max-width: 100%; max-height: calc(100vh - 48px); }
+#overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+
+#panel { width: 300px; background: #111; border-left: 1px solid #222;
+         display: flex; flex-direction: column; overflow: hidden; flex-shrink: 0; }
+#panel-header { padding: 10px 14px; border-bottom: 1px solid #222;
+                font-size: 12px; color: #888; flex-shrink: 0; }
+#crop-wrap { padding: 10px 14px; border-bottom: 1px solid #222; flex-shrink: 0; }
+#crop-img { width: 100%; border-radius: 3px; display: none; }
+#crop-placeholder { width: 100%; aspect-ratio: 1; background: #0a0a0a;
+                    border: 1px dashed #333; display: flex; align-items: center;
+                    justify-content: center; color: #444; font-size: 11px; }
+#actions { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+.action-btn { padding: 8px 12px; font-size: 12px; font-family: monospace;
+              border-radius: 4px; border: 1px solid #444; cursor: pointer;
+              display: flex; justify-content: space-between; align-items: center; }
+.action-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+#btn-accept { background: #0a2a0a; color: #4f4; border-color: #4f4; }
+#btn-accept:hover:not(:disabled) { background: #0d3a0d; }
+#btn-expand { background: #1a1a2a; color: #88f; border-color: #448; }
+#btn-expand:hover:not(:disabled) { background: #222240; }
+#btn-reject { background: #2a0a0a; color: #f44; border-color: #f44; }
+#btn-reject:hover:not(:disabled) { background: #3a0d0d; }
+#btn-save { background: #2a1a00; color: #fa0; border-color: #a60; }
+#btn-save:hover:not(:disabled) { background: #3a2200; }
+.key-hint { font-size: 10px; color: #555; }
+#nav { padding: 8px 14px; border-top: 1px solid #222;
+       display: flex; justify-content: space-between; align-items: center;
+       font-size: 12px; flex-shrink: 0; }
+.nav-btn { background: #1a1a1a; border: 1px solid #333; color: #aaa;
+           padding: 4px 12px; font-family: monospace; font-size: 12px;
+           border-radius: 3px; cursor: pointer; }
+.nav-btn:hover:not(:disabled) { background: #222; }
+.nav-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+#log { flex: 1; overflow-y: auto; padding: 8px 14px; font-size: 10px; color: #555; }
+.log-entry { padding: 2px 0; border-bottom: 1px solid #111; }
+.log-accept { color: #4f4; }
+.log-reject { color: #f44; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Stack Labeling</h1>
+  <a href="/">← Identifier</a>
+  <span id="status">Drop an image to start</span>
+</header>
+<div class="main">
+  <div id="viewer">
+    <div id="drop-zone">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/>
+      </svg>
+      <span>Drop image or click to upload</span>
+      <input type="file" id="file-input" accept="image/*">
+    </div>
+    <div id="img-wrap">
+      <img id="photo" alt="">
+      <canvas id="overlay"></canvas>
+    </div>
+  </div>
+  <div id="panel">
+    <div id="panel-header">No image loaded</div>
+    <div id="crop-wrap">
+      <img id="crop-img" alt="crop">
+      <div id="crop-placeholder">no crop</div>
+    </div>
+    <div id="actions">
+      <button class="action-btn" id="btn-accept" disabled>✓ Accept <span class="key-hint">A / Enter</span></button>
+      <button class="action-btn" id="btn-expand" disabled>⤢ Expand +1% <span class="key-hint">E</span></button>
+      <button class="action-btn" id="btn-reject" disabled>✗ Reject <span class="key-hint">R / Del</span></button>
+      <button class="action-btn" id="btn-save" disabled>💾 Save GT <span class="key-hint">S</span></button>
+    </div>
+    <div id="nav">
+      <button class="nav-btn" id="btn-prev" disabled>← Prev</button>
+      <span id="nav-label">—</span>
+      <button class="nav-btn" id="btn-next" disabled>Next →</button>
+    </div>
+    <div id="log"></div>
+  </div>
+</div>
+
+<script>
+const EXPAND_FACTOR = 1.01;
+const COLORS = { pending: '#888', accepted: '#4f4', rejected: '#f44', current: '#fa0' };
+
+let strips = [];    // [{id, pts, conf, status: 'pending'|'accepted'|'rejected'}]
+let current = 0;
+let imageSeq = 0;
+let imageW = 1, imageH = 1;
+let _pendingLoadSeq = 0;  // guards stale detect responses on rapid drops
+let _saving = false;      // guards double-submit of saveGT
+
+// --- Drop / upload ---
+const dropZone = document.getElementById('drop-zone');
+const fileInput = document.getElementById('file-input');
+dropZone.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', e => { if (e.target.files[0]) loadImage(e.target.files[0]); });
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('drag-over');
+  if (e.dataTransfer.files[0]) loadImage(e.dataTransfer.files[0]);
+});
+
+async function loadImage(file) {
+  const mySeq = ++_pendingLoadSeq;
+  document.getElementById('status').textContent = 'Detecting…';
+  const form = new FormData();
+  form.append('file', file);
+  try {
+    const resp = await fetch('/labeling/detect', { method: 'POST', body: form });
+    if (!resp.ok) throw new Error(`Detect failed ${resp.status}: ${await resp.text()}`);
+    if (mySeq !== _pendingLoadSeq) return;  // superseded by a newer drop
+    const data = await resp.json();
+    imageSeq = data.image_seq;
+    imageW = data.image_w;
+    imageH = data.image_h;
+    strips = data.strips.map(s => ({ ...s, status: 'pending' }));
+    current = 0;
+
+    dropZone.style.display = 'none';
+    document.getElementById('img-wrap').style.display = 'block';
+    const photo = document.getElementById('photo');
+    photo.src = '/labeling/last_image?seq=' + imageSeq;
+    await new Promise((resolve, reject) => { photo.onload = resolve; photo.onerror = () => reject(new Error('Failed to load image')); });
+
+    document.getElementById('status').textContent = `${strips.length} strips detected`;
+    updateUI();
+  } catch (err) {
+    document.getElementById('status').textContent = 'Error: ' + err.message;
+  }
+}
+
+function expandObb(pts, factor) {
+  const cx = pts.reduce((s, p) => s + p[0], 0) / 4;
+  const cy = pts.reduce((s, p) => s + p[1], 0) / 4;
+  return pts.map(([x, y]) => [
+    Math.max(0, Math.min(imageW, cx + (x - cx) * factor)),
+    Math.max(0, Math.min(imageH, cy + (y - cy) * factor)),
+  ]);
+}
+
+function refreshCrop() {
+  if (!strips.length) return;
+  const s = strips[current];
+  const flat = s.pts.flat().join(',');
+  const cropImg = document.getElementById('crop-img');
+  cropImg.src = `/labeling/crop?pts=${flat}&seq=${imageSeq}&t=${Date.now()}`;
+  cropImg.style.display = 'block';
+  document.getElementById('crop-placeholder').style.display = 'none';
+}
+
+function drawOverlay() {
+  const photo = document.getElementById('photo');
+  const canvas = document.getElementById('overlay');
+  const W = photo.clientWidth, H = photo.clientHeight;
+  if (!W || !H) return;
+  canvas.width = W; canvas.height = H;
+  const sx = W / imageW, sy = H / imageH;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+
+  strips.forEach((s, i) => {
+    const isCurrent = i === current;
+    const color = isCurrent ? COLORS.current : COLORS[s.status];
+    const pts = s.pts;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = isCurrent ? 2.5 : 1.5;
+    ctx.setLineDash(s.status === 'rejected' && !isCurrent ? [4, 3] : []);
+    ctx.beginPath();
+    pts.forEach(([x, y], k) => k === 0 ? ctx.moveTo(x * sx, y * sy) : ctx.lineTo(x * sx, y * sy));
+    ctx.closePath();
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const cx = pts.reduce((s, p) => s + p[0], 0) / 4 * sx;
+    const cy = pts.reduce((s, p) => s + p[1], 0) / 4 * sy;
+    ctx.font = '10px monospace';
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(i + 1, cx, cy);
+  });
+}
+
+function updateUI() {
+  const hasStrips = strips.length > 0;
+  const accepted = strips.filter(x => x.status === 'accepted').length;
+
+  document.getElementById('panel-header').textContent = hasStrips
+    ? `Strip ${current + 1} / ${strips.length} · ${accepted} accepted`
+    : 'No image loaded';
+  document.getElementById('nav-label').textContent = hasStrips
+    ? `${current + 1}/${strips.length}` : '—';
+
+  document.getElementById('btn-prev').disabled = current <= 0;
+  document.getElementById('btn-next').disabled = !hasStrips || current >= strips.length - 1;
+  document.getElementById('btn-accept').disabled = !hasStrips;
+  document.getElementById('btn-expand').disabled = !hasStrips;
+  document.getElementById('btn-reject').disabled = !hasStrips;
+  document.getElementById('btn-save').disabled = accepted === 0;
+
+  drawOverlay();
+  if (hasStrips) refreshCrop();
+}
+
+function logAction(action, idx) {
+  const log = document.getElementById('log');
+  const el = document.createElement('div');
+  el.className = `log-entry log-${action}`;
+  el.textContent = `#${idx + 1}: ${action}`;
+  log.prepend(el);
+}
+
+function accept() {
+  if (!strips.length) return;
+  strips[current].status = 'accepted';
+  logAction('accept', current);
+  if (current < strips.length - 1) current++;
+  updateUI();
+}
+
+function reject() {
+  if (!strips.length) return;
+  strips[current].status = 'rejected';
+  logAction('reject', current);
+  if (current < strips.length - 1) current++;
+  updateUI();
+}
+
+function expand() {
+  if (!strips.length) return;
+  strips[current].pts = expandObb(strips[current].pts, EXPAND_FACTOR);
+  drawOverlay();
+  refreshCrop();
+}
+
+async function saveGT() {
+  const accepted = strips.filter(s => s.status === 'accepted');
+  if (!accepted.length || _saving) return;
+  _saving = true;
+  document.getElementById('btn-save').disabled = true;
+  document.getElementById('status').textContent = 'Saving…';
+  try {
+    const resp = await fetch('/labeling/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        image_seq: imageSeq,
+        strips: accepted.map(s => ({ pts: s.pts })),
+      }),
+    });
+    if (!resp.ok) throw new Error(`Save failed ${resp.status}: ${await resp.text()}`);
+    const data = await resp.json();
+    if (data.error) throw new Error(data.error);
+    document.getElementById('status').textContent =
+      `Saved ${data.saved} strips → ${data.uid.slice(0, 8)}…`;
+  } catch (err) {
+    document.getElementById('status').textContent = 'Save error: ' + err.message;
+  } finally {
+    _saving = false;
+    const acceptedCount = strips.filter(s => s.status === 'accepted').length;
+    document.getElementById('btn-save').disabled = acceptedCount === 0;
+  }
+}
+
+// --- Button wiring ---
+document.getElementById('btn-accept').addEventListener('click', accept);
+document.getElementById('btn-reject').addEventListener('click', reject);
+document.getElementById('btn-expand').addEventListener('click', expand);
+document.getElementById('btn-save').addEventListener('click', saveGT);
+document.getElementById('btn-prev').addEventListener('click', () => {
+  if (current > 0) { current--; updateUI(); }
+});
+document.getElementById('btn-next').addEventListener('click', () => {
+  if (current < strips.length - 1) { current++; updateUI(); }
+});
+
+// --- Keyboard shortcuts ---
+window.addEventListener('keydown', e => {
+  if (['INPUT', 'TEXTAREA', 'BUTTON'].includes(document.activeElement.tagName)) return;
+  if (e.key === 'a' || e.key === 'A' || e.key === 'Enter') accept();
+  else if (e.key === 'r' || e.key === 'R' || e.key === 'Delete') reject();
+  else if (e.key === 'e' || e.key === 'E') expand();
+  else if (e.key === 's' || e.key === 'S') saveGT();
+  else if (e.key === 'ArrowLeft') { if (current > 0) { current--; updateUI(); } }
+  else if (e.key === 'ArrowRight') { if (current < strips.length - 1) { current++; updateUI(); } }
+});
+
+window.addEventListener('resize', drawOverlay);
+</script>
+</body>
+</html>
